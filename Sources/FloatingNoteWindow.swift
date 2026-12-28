@@ -26,6 +26,7 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate, NSPopove
     private let headerHeight: CGFloat = 26.0
     private var theme: NoteTheme
     private var saveWorkItem: DispatchWorkItem?
+    private var shadowRefreshWorkItem: DispatchWorkItem?
 
     private var containerView: NoteContainerView!
     private var headerView: NoteHeaderView!
@@ -112,6 +113,13 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate, NSPopove
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
         scrollView.scrollerStyle = .overlay
+        scrollView.verticalScrollElasticity = .none
+        scrollView.wantsLayer = true
+        scrollView.layer?.isOpaque = false
+        scrollView.layer?.backgroundColor = nil
+        scrollView.contentView.wantsLayer = true
+        scrollView.contentView.layer?.isOpaque = false
+        scrollView.contentView.layer?.backgroundColor = nil
         scrollView.drawsBackground = false
         scrollView.backgroundColor = .clear
         scrollView.borderType = .noBorder
@@ -124,6 +132,9 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate, NSPopove
         textView.onDocumentChanged = { [weak self] in
             self?.scheduleSave()
         }
+        textView.onVisualStateChanged = { [weak self] in
+            self?.scheduleWindowSurfaceRefresh()
+        }
 
         scrollView.documentView = textView
         containerView.addSubview(scrollView)
@@ -135,6 +146,18 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate, NSPopove
             object: scrollView
         )
         scrollView.postsFrameChangedNotifications = true
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(scrollViewDidScroll(_:)),
+            name: NSView.boundsDidChangeNotification,
+            object: scrollView.contentView
+        )
+        scrollView.contentView.postsBoundsChangedNotifications = true
+    }
+
+    @objc private func scrollViewDidScroll(_ notification: Notification) {
+        scheduleWindowSurfaceRefresh()
     }
 
     @objc private func scrollViewFrameDidChange(_ notification: Notification) {
@@ -172,6 +195,20 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate, NSPopove
         }
         saveWorkItem = item
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: item)
+    }
+
+    private func scheduleWindowSurfaceRefresh() {
+        shadowRefreshWorkItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self, let window = self.window else { return }
+            self.textView.needsDisplay = true
+            self.scrollView.contentView.needsDisplay = true
+            window.displayIfNeeded()
+            window.invalidateShadow()
+        }
+        shadowRefreshWorkItem = item
+        // Run on the next frame after AppKit commits text/caret layout updates
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02, execute: item)
     }
 
     // MARK: - Appearance Popover
@@ -296,7 +333,8 @@ private final class NoteContainerView: NSView {
 
     func applyTheme(_ newTheme: NoteTheme) {
         theme = newTheme
-        layer?.backgroundColor = newTheme.backgroundColor.cgColor
+        // Keep root container layer transparent so header & textView paint the exact translucent color once with .copy blend mode.
+        layer?.backgroundColor = nil
         layer?.borderColor = newTheme.borderColor.cgColor
         needsDisplay = true
     }
@@ -380,6 +418,14 @@ private final class NoteHeaderView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
+        if let ctx = NSGraphicsContext.current?.cgContext {
+            ctx.saveGState()
+            ctx.setBlendMode(.copy)
+            ctx.setFillColor(theme.backgroundColor.cgColor)
+            ctx.fill(dirtyRect)
+            ctx.restoreGState()
+        }
+
         theme.headerTintColor.setFill()
         bounds.fill()
 

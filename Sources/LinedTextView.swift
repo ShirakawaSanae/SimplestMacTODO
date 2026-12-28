@@ -11,6 +11,7 @@ final class LinedTextView: NSTextView {
     private var theme: NoteTheme
     private var isNormalizing = false
     var onDocumentChanged: (() -> Void)?
+    var onVisualStateChanged: (() -> Void)?
 
     private lazy var ruledParagraphStyle: NSParagraphStyle = {
         let style = NSMutableParagraphStyle()
@@ -46,6 +47,10 @@ final class LinedTextView: NSTextView {
         isSelectable = true
         isRichText = true
         allowsUndo = true
+        wantsLayer = true
+        layer?.isOpaque = false
+        layer?.backgroundColor = nil
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
         drawsBackground = false
         backgroundColor = .clear
         usesFontPanel = false
@@ -363,7 +368,9 @@ final class LinedTextView: NSTextView {
             normalizeStorageAttributes()
         }
         needsDisplay = true
+        enclosingScrollView?.contentView.needsDisplay = true
         onDocumentChanged?()
+        onVisualStateChanged?()
     }
 
     private func normalizeStorageAttributes() {
@@ -416,6 +423,7 @@ final class LinedTextView: NSTextView {
             let bold = Self.isBold(typingAttributes)
             let italic = Self.isItalic(typingAttributes)
             typingAttributes = attributes(bold: bold, italic: italic)
+            onVisualStateChanged?()
         }
     }
 
@@ -458,6 +466,13 @@ final class LinedTextView: NSTextView {
 
     override func drawBackground(in rect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
+
+        // Overwrite dirty rect using .copy blend mode so translucent backgrounds never accumulate ghosted glyphs or carets.
+        context.saveGState()
+        context.setBlendMode(.copy)
+        context.setFillColor(theme.backgroundColor.cgColor)
+        context.fill(rect)
+        context.restoreGState()
 
         let scale = window?.backingScaleFactor ?? 2.0
         let lineWidth = 1.0 / scale
