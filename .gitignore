@@ -1,0 +1,17 @@
+# macOS system files
+.DS_Store
+._*
+
+# Build artifacts & release packages
+build/
+*.dmg
+*.app/
+*.icns
+*.iconset/
+
+# Swift / Xcode
+.build/
+.swiftpm/
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
