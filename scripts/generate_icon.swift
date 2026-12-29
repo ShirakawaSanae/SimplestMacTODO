@@ -151,9 +151,59 @@ func appendUInt32BE(_ value: UInt32, to data: inout Data) {
     withUnsafeBytes(of: &be) { data.append(contentsOf: $0) }
 }
 
-guard CommandLine.arguments.count == 2 else {
-    fputs("Usage: generate_icon.swift <output_icns_path>\n", stderr)
+func appendUInt16LE(_ value: UInt16, to data: inout Data) {
+    var le = value.littleEndian
+    withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+}
+
+func appendUInt32LE(_ value: UInt32, to data: inout Data) {
+    var le = value.littleEndian
+    withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+}
+
+func writeICO(to outputURL: URL) throws {
+    let sizes = [16, 32, 48, 64, 128, 256]
+    var images: [(Int, Data)] = []
+    for px in sizes {
+        images.append((px, try renderIconPNG(size: px)))
+    }
+
+    var ico = Data()
+    // ICONDIR header (6 bytes)
+    appendUInt16LE(0, to: &ico)                  // Reserved
+    appendUInt16LE(1, to: &ico)                  // Type: 1 = ICO
+    appendUInt16LE(UInt16(images.count), to: &ico)
+
+    var dataOffset = UInt32(6 + images.count * 16)
+    for (px, png) in images {
+        let dimByte: UInt8 = px >= 256 ? 0 : UInt8(px)
+        ico.append(dimByte)                      // Width (0 means 256)
+        ico.append(dimByte)                      // Height (0 means 256)
+        ico.append(0)                            // Color count
+        ico.append(0)                            // Reserved
+        appendUInt16LE(1, to: &ico)              // Color planes
+        appendUInt16LE(32, to: &ico)             // Bits per pixel
+        appendUInt32LE(UInt32(png.count), to: &ico)
+        appendUInt32LE(dataOffset, to: &ico)
+        dataOffset += UInt32(png.count)
+    }
+    for (_, png) in images {
+        ico.append(png)
+    }
+
+    try FileManager.default.createDirectory(at: outputURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try ico.write(to: outputURL, options: .atomic)
+    print("Generated \(outputURL.path) (\(ico.count) bytes)")
+}
+
+guard CommandLine.arguments.count == 2 || (CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--ico") else {
+    fputs("Usage: generate_icon.swift [--ico] <output_path>\n", stderr)
     exit(1)
+}
+
+if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--ico" {
+    try writeICO(to: URL(fileURLWithPath: CommandLine.arguments[2]))
+    exit(0)
 }
 
 let outputURL = URL(fileURLWithPath: CommandLine.arguments[1])

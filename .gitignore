@@ -8,6 +8,9 @@ build/
 *.app/
 *.icns
 *.iconset/
+*.exe
+*.res
+*.obj
 
 # Swift / Xcode
 .build/
