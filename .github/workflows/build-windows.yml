@@ -61,11 +61,20 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ github.ref_name }}"
+          $notes = @"
+          ### SimplestTODO $tag — 新增 Windows 原生单文件版本
+
+          - **Windows（Windows 10 / 11 x64）**：直接下载下方 **`SimplestTODO-Windows.exe`**，单文件零依赖，双击即用。
+            - 永久置顶悬浮窗，无关闭/最小化按钮，屏蔽 ``Alt+F4`` 与 ``Ctrl+W``；退出方式为**右键任务栏图标 → 关闭窗口**，或**右键右下角系统托盘图标 → 退出 SimplestTODO**。
+            - 支持 ``Ctrl+B`` 加粗、``Ctrl+I`` 斜体、``Ctrl+Z``/``Ctrl+Y``/``Ctrl+Shift+Z`` 撤销重做、粘贴格式清洗、6 款内置配色 + 自定义取色器 + ``25%–100%`` 透明度调节，内容自动保存至 ``%APPDATA%\SimplestTODO\``。
+            - 首次运行如 Windows SmartScreen 弹出“已保护你的电脑”，点击 **更多信息 → 仍要运行** 即可。
+          - **macOS**：包含半透明背景剪切/删除残影修复（``v1.0.1`` 起）。
+          "@
           gh release view $tag 2>$null
           if ($LASTEXITCODE -ne 0) {
             gh release create $tag "SimplestTODO-Windows.exe" `
               --title "SimplestTODO $tag" `
-              --notes "SimplestTODO $tag (Windows x64 单文件绿色版 + macOS 源码构建)"
+              --notes $notes
           } else {
             gh release upload $tag "SimplestTODO-Windows.exe" --clobber
           }
